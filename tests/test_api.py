@@ -161,8 +161,12 @@ class IMDbApiTests(unittest.TestCase):
     def test_refresh_endpoint_returns_unavailable_without_configured_cache(
         self, _create_cache
     ):
-        response = create_app().test_client().post(
-            "/api/refresh", json={"url": "https://www.imdb.com/list/ls123456789/"}
+        response = (
+            create_app()
+            .test_client()
+            .post(
+                "/api/refresh", json={"url": "https://www.imdb.com/list/ls123456789/"}
+            )
         )
 
         self.assertEqual(response.status_code, 503)
@@ -175,8 +179,12 @@ class IMDbApiTests(unittest.TestCase):
         cache = create_cache.return_value
         cache.refresh.side_effect = ValueError("URL is not configured for caching.")
 
-        response = create_app().test_client().post(
-            "/api/refresh", json={"url": "https://www.imdb.com/list/ls123456789/"}
+        response = (
+            create_app()
+            .test_client()
+            .post(
+                "/api/refresh", json={"url": "https://www.imdb.com/list/ls123456789/"}
+            )
         )
 
         self.assertEqual(response.status_code, 400)
@@ -191,8 +199,12 @@ class IMDbApiTests(unittest.TestCase):
         cache = create_cache.return_value
         cache.refresh.side_effect = RuntimeError("IMDb is unavailable")
 
-        response = create_app().test_client().post(
-            "/api/refresh", json={"url": "https://www.imdb.com/list/ls123456789/"}
+        response = (
+            create_app()
+            .test_client()
+            .post(
+                "/api/refresh", json={"url": "https://www.imdb.com/list/ls123456789/"}
+            )
         )
 
         self.assertEqual(response.status_code, 502)
