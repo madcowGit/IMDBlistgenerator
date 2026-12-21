@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -31,6 +31,19 @@ jobs:
 
       - name: Fix Ruff issues
         run: ruff check --fix --unsafe-fixes .
+
+      - name: Commit Ruff fixes
+        if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u
+          if git diff --cached --quiet; then
+            echo "No Ruff changes to commit."
+            exit 0
+          fi
+          git commit -m "Apply Ruff autofixes"
+          git push origin "HEAD:${GITHUB_REF}"
 
       - name: Run tests
         env:
