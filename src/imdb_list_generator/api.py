@@ -56,15 +56,21 @@ def create_app() -> Flask:
             "api": "ok",
             "scraper": "available" if callable(scrape_imdb_list) else "unavailable",
         }
-        is_healthy = all(value != "unavailable" for value in checks.values())
+        refresh_errors = scrape_cache.refresh_errors() if scrape_cache else []
+        if scrape_cache is not None:
+            checks["cache"] = "unhealthy" if refresh_errors else "available"
+        is_healthy = all(
+            value not in {"unavailable", "unhealthy"} for value in checks.values()
+        )
         status_code = 200 if is_healthy else 503
+        response: dict[str, Any] = {
+            "status": "healthy" if is_healthy else "unhealthy",
+            "checks": checks,
+        }
+        if refresh_errors:
+            response["cache_refresh_errors"] = refresh_errors
         return (
-            jsonify(
-                {
-                    "status": "healthy" if is_healthy else "unhealthy",
-                    "checks": checks,
-                }
-            ),
+            jsonify(response),
             status_code,
         )
 

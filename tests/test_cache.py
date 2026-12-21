@@ -67,6 +67,15 @@ class ScrapeCacheTests(unittest.TestCase):
                 cache.refresh_once()
 
             self.assertEqual(cache.load(cache.urls[0]), expected)
+            self.assertEqual(
+                cache.refresh_errors(), ["RuntimeError: IMDb is unavailable"]
+            )
+
+            scraper.side_effect = None
+            scraper.return_value = json.dumps(expected)
+            cache.refresh_once()
+
+            self.assertEqual(cache.refresh_errors(), [])
 
     def test_cache_configuration_uses_newline_urls_and_six_hour_default(self):
         with (

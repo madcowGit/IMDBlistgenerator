@@ -5,7 +5,7 @@ import math
 import os
 import tempfile
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 from typing import Any, Callable
 from urllib.parse import urlsplit, urlunsplit
 
@@ -49,6 +49,8 @@ class ScrapeCache:
         self.scraper = scraper
         self._stop_event = Event()
         self._thread: Thread | None = None
+        self._refresh_errors: dict[str, str] = {}
+        self._refresh_errors_lock = Lock()
 
         if not math.isfinite(refresh_interval_hours) or refresh_interval_hours <= 0:
             raise ValueError("IMDB_CACHE_INTERVAL_HOURS must be greater than zero.")
@@ -102,8 +104,15 @@ class ScrapeCache:
                 if not isinstance(json.loads(result), list):
                     raise RuntimeError("Scraper result must be a JSON list.")
                 self._write(url, result)
-            except Exception:
+            except Exception as exc:
+                self._record_refresh_error(url, exc)
                 logger.exception("Could not refresh IMDb cache for %s", url)
+            else:
+                self._clear_refresh_error(url)
+
+    def refresh_errors(self) -> list[str]:
+        with self._refresh_errors_lock:
+            return list(self._refresh_errors.values())
 
     def refresh(self, url: str) -> list[Any]:
         """Force a resync for one configured URL and atomically update its cache."""
@@ -112,11 +121,16 @@ class ScrapeCache:
             raise ValueError("URL is not configured for caching.")
 
         self.cache_dir.mkdir(parents=True, exist_ok=True)
-        result = self.scraper(url)
-        refreshed_data = json.loads(result)
-        if not isinstance(refreshed_data, list):
-            raise RuntimeError("Scraper result must be a JSON list.")
-        self._write(url, result)
+        try:
+            result = self.scraper(url)
+            refreshed_data = json.loads(result)
+            if not isinstance(refreshed_data, list):
+                raise RuntimeError("Scraper result must be a JSON list.")
+            self._write(url, result)
+        except Exception as exc:
+            self._record_refresh_error(url, exc)
+            raise
+        self._clear_refresh_error(url)
         return refreshed_data
 
     def _refresh_loop(self) -> None:
@@ -128,6 +142,16 @@ class ScrapeCache:
         key_url = _cache_key_url(url)
         url_hash = hashlib.sha256(key_url.encode("utf-8")).hexdigest()
         return self.cache_dir / f"{url_hash}.json"
+
+    def _record_refresh_error(self, url: str, error: Exception) -> None:
+        with self._refresh_errors_lock:
+            self._refresh_errors[_cache_key_url(url)] = (
+                f"{type(error).__name__}: {error}"
+            )
+
+    def _clear_refresh_error(self, url: str) -> None:
+        with self._refresh_errors_lock:
+            self._refresh_errors.pop(_cache_key_url(url), None)
 
     def _write(self, url: str, data: str) -> None:
         cache_path = self._cache_path(url)

@@ -64,7 +64,7 @@ services:
 
 | Endpoint | Method | Description |
 | -------- | ------ | ----------- |
-| `/health` | GET | Returns health status of the API and Scraper. |
+| `/health` | GET | Returns health status of the API and Scraper. Returns HTTP 503 after a configured cache refresh fails; the response includes the scraper error and returns to healthy after a successful refresh. |
 | `/api/scrape` | GET/POST | Returns all entries (Movies & TV) in Steven Lu format. |
 | `/api/scrapetvseries` | GET | Returns TV series only, mapped for Sonarr (`TvdbId`, `Title`). |
 | `/api/refresh` | POST | Force-scrapes a configured IMDb URL and updates its cached results. |

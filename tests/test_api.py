@@ -1,9 +1,9 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from imdb_list_generator.api import create_app
-from imdb_list_generator.cache import CacheNotReadyError
+from imdb_list_generator.cache import CacheNotReadyError, ScrapeCache
 
 
 class IMDbApiTests(unittest.TestCase):
@@ -26,6 +26,38 @@ class IMDbApiTests(unittest.TestCase):
                 "status": "healthy",
                 "checks": {"api": "ok", "scraper": "available"},
             },
+        )
+
+    def test_healthcheck_reports_background_cache_refresh_failure(self):
+        cache = ScrapeCache(
+            ["https://www.imdb.com/list/ls123456789/"],
+            "/tmp/imdb-health-test-cache",
+            6,
+            scraper=Mock(
+                side_effect=RuntimeError(
+                    "SessionNotCreatedException: chrome not reachable"
+                )
+            ),
+        )
+        with (
+            patch.object(cache, "start"),
+            patch(
+                "imdb_list_generator.api.create_cache_from_environment",
+                return_value=cache,
+            ),
+            self.assertLogs("imdb_list_generator.cache", level="ERROR"),
+        ):
+            cache.refresh_once()
+            app = create_app()
+
+        response = app.test_client().get("/health")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["status"], "unhealthy")
+        self.assertEqual(response.get_json()["checks"]["cache"], "unhealthy")
+        self.assertEqual(
+            response.get_json()["cache_refresh_errors"],
+            ["RuntimeError: SessionNotCreatedException: chrome not reachable"],
         )
 
     @patch("imdb_list_generator.api.scrape_imdb_list")
