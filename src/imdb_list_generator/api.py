@@ -88,9 +88,7 @@ def create_app() -> Flask:
             url = request.args.get("url")
         else:
             payload = request.get_json(silent=True)
-            if not isinstance(payload, dict) or not isinstance(
-                payload.get("url"), str
-            ):
+            if not isinstance(payload, dict) or not isinstance(payload.get("url"), str):
                 return (
                     jsonify({"error": "Request JSON must contain a string 'url'."}),
                     400,

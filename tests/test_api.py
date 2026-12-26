@@ -180,9 +180,7 @@ class IMDbApiTests(unittest.TestCase):
             response.get_json(),
             {urls[0]: [{"title": "One"}], urls[1]: [{"title": "Two"}]},
         )
-        self.assertEqual(
-            cache.refresh.call_args_list, [((urls[0],),), ((urls[1],),)]
-        )
+        self.assertEqual(cache.refresh.call_args_list, [((urls[0],),), ((urls[1],),)])
 
     @patch("imdb_list_generator.api.create_cache_from_environment")
     def test_get_refresh_endpoint_attempts_all_urls_when_one_fails(self, create_cache):
