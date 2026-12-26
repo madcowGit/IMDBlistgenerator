@@ -67,7 +67,7 @@ services:
 | `/health` | GET | Returns health status of the API and Scraper. Returns HTTP 503 after a configured cache refresh fails; the response includes the scraper error and returns to healthy after a successful refresh. |
 | `/api/scrape` | GET/POST | Returns all entries (Movies & TV) in Steven Lu format. |
 | `/api/scrapetvseries` | GET | Returns TV series only, mapped for Sonarr (`TvdbId`, `Title`). |
-| `/api/refresh` | POST | Force-scrapes a configured IMDb URL and updates its cached results. |
+| `/api/refresh` | GET/POST | Force-scrapes a configured IMDb URL and updates its cached results. GET without a URL refreshes all configured URLs. |
 
 ### Usage Examples
 
@@ -84,13 +84,23 @@ curl -X POST http://localhost:4444/api/scrape \
 ```
 
 **Force-refresh a configured list and replace its cache:**
+```text
+http://localhost:4444/api/refresh?url=https://www.imdb.com/list/ls569954785/
+```
+
+**Force-refresh all configured lists:**
+```bash
+curl http://localhost:4444/api/refresh
+```
+
+**Force-refresh a configured list via POST (JSON):**
 ```bash
 curl -X POST http://localhost:4444/api/refresh \
   -H "Content-Type: application/json" \
   -d '{"url":"https://www.imdb.com/list/ls569954785/"}'
 ```
 
-The refresh endpoint returns the freshly scraped entries. The URL must be listed in `IMDB_LIST_URLS`.
+The refresh endpoint returns the freshly scraped entries for one URL, or a URL-to-entries map when all configured URLs are refreshed. URLs must be listed in `IMDB_LIST_URLS`.
 
 ## Local Development
 

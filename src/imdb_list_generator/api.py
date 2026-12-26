@@ -82,27 +82,56 @@ def create_app() -> Flask:
 
         return scrape_url(payload["url"])
 
-    @app.post("/api/refresh")
+    @app.route("/api/refresh", methods=["GET", "POST"])
     def refresh_cache() -> Any:
-        payload = request.get_json(silent=True)
-        if not isinstance(payload, dict) or not isinstance(payload.get("url"), str):
-            return jsonify({"error": "Request JSON must contain a string 'url'."}), 400
+        if request.method == "GET":
+            url = request.args.get("url")
+        else:
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict) or not isinstance(payload.get("url"), str):
+                return (
+                    jsonify({"error": "Request JSON must contain a string 'url'."}),
+                    400,
+                )
+            url = payload["url"]
 
-        url = payload["url"].strip()
-        if not url:
-            return jsonify({"error": "IMDb list URL is required."}), 400
         if scrape_cache is None:
             return jsonify({"error": "No IMDb URLs are configured for caching."}), 503
 
-        try:
-            _validate_imdb_url(url)
-            items = scrape_cache.refresh(url)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        except RuntimeError as exc:
-            return jsonify({"error": str(exc)}), 502
+        if url is not None:
+            url = url.strip()
+            if not url:
+                return jsonify({"error": "IMDb list URL is required."}), 400
 
-        return jsonify(items)
+            try:
+                _validate_imdb_url(url)
+                items = scrape_cache.refresh(url)
+            except ValueError as exc:
+                return jsonify({"error": str(exc)}), 400
+            except RuntimeError as exc:
+                return jsonify({"error": str(exc)}), 502
+
+            return jsonify(items)
+
+        refreshed: dict[str, Any] = {}
+        failures: dict[str, str] = {}
+        for configured_url in scrape_cache.urls:
+            try:
+                refreshed[configured_url] = scrape_cache.refresh(configured_url)
+            except (ValueError, RuntimeError) as exc:
+                failures[configured_url] = str(exc)
+
+        if failures:
+            return (
+                jsonify(
+                    {
+                        "error": "One or more configured URLs could not be refreshed.",
+                        "failures": failures,
+                    }
+                ),
+                502,
+            )
+        return jsonify(refreshed)
 
     @app.get("/api/scrape")
     def scrape_from_browser() -> Any:

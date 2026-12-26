@@ -147,6 +147,65 @@ class IMDbApiTests(unittest.TestCase):
         cache.start.assert_called_once()
 
     @patch("imdb_list_generator.api.create_cache_from_environment")
+    def test_get_refresh_endpoint_refreshes_one_url(self, create_cache):
+        url = "https://www.imdb.com/list/ls123456789/"
+        expected = [{"title": "Fresh", "imdb_id": "tt1234567"}]
+        cache = create_cache.return_value
+        cache.refresh.return_value = expected
+        app = create_app()
+
+        response = app.test_client().get("/api/refresh", query_string={"url": url})
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), expected)
+        cache.refresh.assert_called_once_with(url)
+
+    @patch("imdb_list_generator.api.create_cache_from_environment")
+    def test_get_refresh_endpoint_without_url_refreshes_all_configured_urls(
+        self, create_cache
+    ):
+        urls = [
+            "https://www.imdb.com/list/ls123456789/",
+            "https://www.imdb.com/list/ls987654321/",
+        ]
+        cache = create_cache.return_value
+        cache.urls = urls
+        cache.refresh.side_effect = [[{"title": "One"}], [{"title": "Two"}]]
+        app = create_app()
+
+        response = app.test_client().get("/api/refresh")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.get_json(),
+            {urls[0]: [{"title": "One"}], urls[1]: [{"title": "Two"}]},
+        )
+        self.assertEqual(cache.refresh.call_args_list, [((urls[0],),), ((urls[1],),)])
+
+    @patch("imdb_list_generator.api.create_cache_from_environment")
+    def test_get_refresh_endpoint_attempts_all_urls_when_one_fails(self, create_cache):
+        urls = [
+            "https://www.imdb.com/list/ls123456789/",
+            "https://www.imdb.com/list/ls987654321/",
+        ]
+        cache = create_cache.return_value
+        cache.urls = urls
+        cache.refresh.side_effect = [
+            RuntimeError("IMDb is unavailable"),
+            [{"title": "Two"}],
+        ]
+        app = create_app()
+
+        response = app.test_client().get("/api/refresh")
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(
+            response.get_json()["failures"],
+            {urls[0]: "IMDb is unavailable"},
+        )
+        self.assertEqual(cache.refresh.call_count, len(urls))
+
+    @patch("imdb_list_generator.api.create_cache_from_environment")
     def test_refresh_endpoint_requires_json_url(self, create_cache):
         app = create_app()
         client = app.test_client()
